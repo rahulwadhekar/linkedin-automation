@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import relationship
 from app.db.base import Base
 
 class User(Base):
@@ -8,3 +9,5 @@ class User(Base):
     email = Column(String, unique=True)
     password = Column(String)
 
+    # ✅ RELATIONSHIP
+    leads = relationship("Lead", back_populates="user")

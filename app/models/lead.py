@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.base import Base
+from sqlalchemy import Boolean
 
 class Lead(Base):
     __tablename__ = "leads"
@@ -22,3 +23,10 @@ class Lead(Base):
 
     # ✅ RELATIONSHIP
     user = relationship("User", back_populates="leads")
+
+    connection_sent = Column(Boolean, default=False)
+    connection_sent_at = Column(DateTime, nullable=True)
+
+    connection_status = Column(String, default="not_sent")
+    last_interaction_at = Column(DateTime, nullable=True)
+    engagement_type = Column(String, nullable=True)  # like, love, celebrate etc.

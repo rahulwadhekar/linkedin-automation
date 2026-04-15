@@ -1,11 +1,14 @@
+import datetime
+
 from playwright.sync_api import sync_playwright
 import logging
 from app.core.human_behavior import human_behavior, update_behavior
+from app.models.lead import Lead
 
 logger = logging.getLogger(__name__)
 
 
-def withdraw_connection(profile_url, profile_path="./linkedin_profile_user_2"):
+def withdraw_connection(profile_url, profile_path="./profiles/linkedin_profile_user_1"):
     try:
         with sync_playwright() as p:
 
@@ -106,3 +109,13 @@ def withdraw_connection(profile_url, profile_path="./linkedin_profile_user_2"):
         logger.error(f"🔥 Withdraw failed: {e}")
         update_behavior("connect", False)
         return False
+    
+
+
+def get_pending_old_requests(db): 
+    seven_days_ago = datetime.utcnow() - datetime.timedelta(days=7)
+
+    return db.query(Lead).filter( 
+        Lead.connection_status == "pending",
+          Lead.connection_sent == True,
+            Lead.connection_sent_at <= seven_days_ago ).all()        

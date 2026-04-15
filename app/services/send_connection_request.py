@@ -1,4 +1,3 @@
-from playwright.sync_api import sync_playwright
 import logging
 import random
 from app.core.human_behavior import human_behavior, update_behavior
@@ -32,110 +31,90 @@ MESSAGES = [
 ]
 
 
-def send_connection_request(profile_url, profile_path="./linkedin_profile_user_2"):
+def send_connection_request(page, profile_url):
     try:
-        with sync_playwright() as p:
+        logger.info(f"🌐 Opening profile: {profile_url}")
+        page.goto(profile_url, timeout=60000)
 
-            browser = p.chromium.launch_persistent_context(
-                user_data_dir=profile_path,
-                headless=True,
-                args=["--disable-blink-features=AutomationControlled"]
-            )
+        update_behavior("click", True)
+        human_behavior("click")
 
-            page = browser.new_page()
+        if "login" in page.url:
+            logger.error("❌ Session expired")
+            update_behavior("connect", False)
+            return False
 
-            logger.info(f"🌐 Opening profile: {profile_url}")
-            page.goto(profile_url, timeout=60000)
+        # ---------------- CONNECT BUTTON ---------------- #
 
-            update_behavior("click", True)
-            human_behavior("click")   # ✅ instead of human_delay
+        try:
+            connect_btn = page.locator("button:has-text('Connect')").first
 
-            # ---------------- CHECK LOGIN ---------------- #
-            if "login" in page.url:
-                logger.error("❌ Session expired")
-                update_behavior("connect", False)
-                browser.close()
-                return False
+            if connect_btn.is_visible():
+                human_behavior("scroll")
+                connect_btn.click()
+                update_behavior("connect", True)
+                logger.info("✅ Clicked Connect")
 
-            # ---------------- CLICK CONNECT ---------------- #
+            else:
+                more_btn = page.locator("button:has-text('More')").first
+                more_btn.click()
+                human_behavior("click")
 
-            try:
-                connect_btn = page.locator("button:has-text('Connect')").first
+                connect_btn = page.locator("span:has-text('Connect')").first
+                connect_btn.click()
 
-                if connect_btn.is_visible():
-                    human_behavior("scroll")   # thinking
-                    connect_btn.click()
-                    update_behavior("connect", True)
-                    logger.info("✅ Clicked Connect")
+                update_behavior("connect", True)
+                logger.info("✅ Clicked Connect from More")
 
-                else:
-                    more_btn = page.locator("button:has-text('More')").first
-                    more_btn.click()
-                    human_behavior("click")
+        except Exception as e:
+            logger.error(f"❌ Connect button not found: {e}")
+            update_behavior("connect", False)
+            return False
 
-                    connect_btn = page.locator("span:has-text('Connect')").first
-                    connect_btn.click()
-                    update_behavior("connect", True)
+        human_behavior("connect")
 
-                    logger.info("✅ Clicked Connect from More menu")
+        # ---------------- NOTE ---------------- #
 
-            except Exception as e:
-                logger.error(f"❌ Connect button not found: {e}")
-                update_behavior("connect", False)
-                browser.close()
-                return False
+        try:
+            add_note_btn = page.locator("button:has-text('Add a note')").first
 
-            human_behavior("connect")
+            if add_note_btn.is_visible():
+                add_note_btn.click()
+                human_behavior("click")
 
-            # ---------------- ADD NOTE (OPTIONAL) ---------------- #
+                textarea = page.locator("textarea")
+                message = get_random_message()
 
-            try:
-                add_note_btn = page.locator("button:has-text('Add a note')").first
+                for char in message:
+                    textarea.type(char)
+                    time.sleep(random.uniform(0.02, 0.08))
 
-                if add_note_btn.is_visible():
-                    add_note_btn.click()
-                    human_behavior("click")
+                logger.info(f"📝 Added note: {message}")
 
-                    textarea = page.locator("textarea")
+                send_btn = page.locator("button:has-text('Send')").last
+                send_btn.click()
 
-                    message = get_random_message()
+                update_behavior("message", True)
+                logger.info("📨 Sent with note")
 
-                    # 🔥 Simulate typing
-                    for char in message:
-                     textarea.type(char)
-                     time.sleep(random.uniform(0.02, 0.08))
-                    logger.info(f"📝 Added note: {message}")
-                    human_behavior("message")
+            else:
+                send_btn = page.locator("button:has-text('Send')").first
+                send_btn.click()
 
-                    send_btn = page.locator("button:has-text('Send')").last
-                    send_btn.click()
+                update_behavior("connect", True)
+                logger.info("📨 Sent without note")
 
-                    update_behavior("message", True)
-                    logger.info("📨 Request sent with note")
+        except Exception as e:
+            logger.warning(f"⚠️ Note fallback: {e}")
+            update_behavior("message", False)
 
-                else:
-                    send_btn = page.locator("button:has-text('Send')").first
-                    send_btn.click()
-
-                    update_behavior("connect", True)
-                    logger.info("📨 Request sent without note")
-
-            except Exception as e:
-                logger.warning(f"⚠️ Note/send fallback: {e}")
-                update_behavior("message", False)
-
-            human_behavior("connect")
-
-            browser.close()
-            return True
+        human_behavior("connect")
+        return True
 
     except Exception as e:
-        logger.error(f"🔥 Failed to send request: {e}")
+        logger.error(f"🔥 Failed: {e}")
         update_behavior("connect", False)
         return False
-    
-
-
 
 
 def get_pending_old_requests(db):

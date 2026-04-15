@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # ---------------- GLOBAL STATE ---------------- #
 
 last_withdraw_run_date = None
-
+WITHDRAW_ENABLED = False  # 🔥 turn ON/OFF easily
 
 # ---------------- SCRAPE JOB ---------------- #
 
@@ -127,7 +127,8 @@ def worker():
     while True:
         try:
             # 🔥 CHECK NIGHT WITHDRAW FIRST
-            if should_run_withdraw():
+            if WITHDRAW_ENABLED and should_run_withdraw():
+
                 run_withdraw_job()
 
             # 🔥 FETCH JOB FROM REDIS

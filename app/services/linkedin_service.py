@@ -93,7 +93,7 @@ def fetch_linkedin_profiles(filter_url, profile_path):
 
             browser = p.chromium.launch_persistent_context(
                 user_data_dir=profile_path,
-                headless=True,
+                headless=False,
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--start-maximized"

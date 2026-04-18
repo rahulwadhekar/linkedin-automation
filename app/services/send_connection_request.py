@@ -1,11 +1,11 @@
 import logging
 import random
-from app.core.human_behavior import human_behavior, update_behavior
-from datetime import datetime, timedelta
-from app.models.lead import Lead
-logger = logging.getLogger(__name__)
 import time
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from app.core.human_behavior import human_behavior, update_behavior
+
+logger = logging.getLogger(__name__)
 
 MESSAGES = [
     "Hi, let's connect! 😊",
@@ -14,67 +14,95 @@ MESSAGES = [
     "Hello! Great to see your work, let's connect.",
     "Hi there! Would love to be part of your network.",
     "Hey! Let’s connect and grow our network.",
-    "Hi! I’d love to connect with you.",
-    "Hello! Looking forward to connecting with you.",
-    "Hi, your profile caught my attention. Let's connect!",
-    "Hey! I think we can connect and share ideas.",
-    "Hi, happy to connect with like-minded professionals!",
-    "Hello! Let’s connect and stay in touch.",
-    "Hi! Would be great to connect with you.",
-    "Hey, let's build a professional connection!",
-    "Hi, I’d love to expand my network with you.",
-    "Hello! Great profile, let's connect!",
-    "Hi! Looking forward to connecting.",
-    "Hey! Let’s stay connected.",
-    "Hi, nice to meet you here. Let's connect!",
-    "Hello! I’d love to connect and learn from you."
 ]
 
 
+# ─────────────────────────────────────────────
+# MAIN FUNCTION
+# ─────────────────────────────────────────────
 def send_connection_request(page, profile_url):
+
+    logger.info(f"🚀 START connection | {profile_url}")
+
     try:
-        logger.info(f"🌐 Opening profile: {profile_url}")
-        page.goto(profile_url, timeout=60000)
+        # ── OPEN PROFILE ─────────────────────────
+        try:
+            page.goto(profile_url, timeout=60000)
+        except PlaywrightTimeoutError:
+            logger.error("❌ Page load timeout")
+            return {"error": "timeout"}
 
-        update_behavior("click", True)
         human_behavior("click")
+        update_behavior("click", True)
 
-        if "login" in page.url:
+        # ── SESSION CHECK ─────────────────────────
+        if "login" in page.url or "checkpoint" in page.url:
             logger.error("❌ Session expired")
             update_behavior("connect", False)
-            return False
+            return {"error": "session_expired"}
 
-        # ---------------- CONNECT BUTTON ---------------- #
+        time.sleep(random.uniform(2, 5))
 
+        # ── CHECK ALREADY CONNECTED ───────────────
+        try:
+            pending_btn = page.locator("button:has-text('Pending')").first
+            message_btn = page.locator("button:has-text('Message')").first
+
+            if pending_btn.is_visible():
+                logger.info("⚠️ Already sent (Pending)")
+                return {"status": "already_pending"}
+
+            if message_btn.is_visible():
+                logger.info("⚠️ Already connected")
+                return {"status": "already_connected"}
+
+        except Exception as e:
+            logger.warning(f"⚠️ Connection status check failed: {e}")
+
+        # ── CLICK CONNECT ─────────────────────────
         try:
             connect_btn = page.locator("button:has-text('Connect')").first
 
             if connect_btn.is_visible():
-                human_behavior("scroll")
                 connect_btn.click()
-                update_behavior("connect", True)
                 logger.info("✅ Clicked Connect")
 
             else:
+                logger.info("🔄 Trying More menu")
+
                 more_btn = page.locator("button:has-text('More')").first
+
+                if not more_btn.is_visible():
+                    logger.error("❌ No Connect / More button found")
+                    return {"error": "no_connect_button"}
+
                 more_btn.click()
                 human_behavior("click")
 
                 connect_btn = page.locator("span:has-text('Connect')").first
                 connect_btn.click()
 
-                update_behavior("connect", True)
-                logger.info("✅ Clicked Connect from More")
+                logger.info("✅ Connect from More")
+
+            update_behavior("connect", True)
 
         except Exception as e:
-            logger.error(f"❌ Connect button not found: {e}")
-            update_behavior("connect", False)
-            return False
+            logger.error(f"❌ Connect click failed: {e}")
+            return {"error": "connect_click_failed"}
 
         human_behavior("connect")
+        time.sleep(random.uniform(2, 4))
 
-        # ---------------- NOTE ---------------- #
+        # ── HANDLE LIMIT POPUP ────────────────────
+        try:
+            limit_popup = page.locator("text=limit").first
+            if limit_popup.is_visible():
+                logger.error("🚫 LinkedIn limit reached")
+                return {"error": "linkedin_limit"}
+        except:
+            pass
 
+        # ── ADD NOTE ──────────────────────────────
         try:
             add_note_btn = page.locator("button:has-text('Add a note')").first
 
@@ -89,42 +117,32 @@ def send_connection_request(page, profile_url):
                     textarea.type(char)
                     time.sleep(random.uniform(0.02, 0.08))
 
-                logger.info(f"📝 Added note: {message}")
-
                 send_btn = page.locator("button:has-text('Send')").last
                 send_btn.click()
 
-                update_behavior("message", True)
                 logger.info("📨 Sent with note")
 
             else:
                 send_btn = page.locator("button:has-text('Send')").first
                 send_btn.click()
 
-                update_behavior("connect", True)
                 logger.info("📨 Sent without note")
 
         except Exception as e:
-            logger.warning(f"⚠️ Note fallback: {e}")
-            update_behavior("message", False)
+            logger.warning(f"⚠️ Note step failed: {e}")
 
-        human_behavior("connect")
-        return True
+        # ── FINAL DELAY ─────────────────────────
+        delay = random.uniform(3, 8)
+        time.sleep(delay)
+
+        logger.info(f"✅ SUCCESS | {profile_url}")
+
+        return {"status": "success"}
 
     except Exception as e:
-        logger.error(f"🔥 Failed: {e}")
+        logger.error(f"🔥 FAILED | {profile_url} | {e}")
         update_behavior("connect", False)
-        return False
-
-
-def get_pending_old_requests(db):
-    seven_days_ago = datetime.utcnow() - timedelta(days=7)
-
-    return db.query(Lead).filter(
-        Lead.connection_status == "pending",
-        Lead.connection_sent == True,
-        Lead.connection_sent_at <= seven_days_ago
-    ).all()    
+        return {"error": "unknown_error"}
 
 
 def get_random_message():

@@ -2,8 +2,8 @@ from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Boolean
 from datetime import datetime
 from app.db.base_class import Base
 from sqlalchemy import UniqueConstraint
+from sqlalchemy.orm import relationship
 
-from sqlalchemy import UniqueConstraint
 
 class LeadPost(Base):
     __tablename__ = "lead_posts"
@@ -27,3 +27,4 @@ class LeadPost(Base):
     __table_args__ = (
         UniqueConstraint("lead_id", "post_url", name="unique_lead_post"),
     )
+    lead = relationship("Lead", back_populates="posts")

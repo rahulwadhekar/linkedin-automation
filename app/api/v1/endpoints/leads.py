@@ -3,20 +3,12 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.schemas.lead import  LinkedInFetchInput
 from app.services import lead_service
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, get_db
 from app.services.lead_process_service import process_user_leads
 router = APIRouter()
 from app.core.redis_client import redis_client
+from app.models.lead import Lead
 import json
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-
 
 
 @router.post("/linkedin-fetch")
@@ -47,3 +39,9 @@ def process_my_leads(current_user = Depends(get_current_user)):
     redis_client.lpush("campaign_queue", json.dumps(job))
 
     return {"message": "Lead processing job added"}
+
+
+@router.get("/")
+def get_leads(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    leads = db.query(Lead).filter(Lead.user_id == current_user.id).all()
+    return leads

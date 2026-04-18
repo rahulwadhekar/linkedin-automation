@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.base_class import Base
 from sqlalchemy import Boolean
+from sqlalchemy import UniqueConstraint
 
 class Lead(Base):
     __tablename__ = "leads"
@@ -30,7 +31,11 @@ class Lead(Base):
     engagement_type = Column(String, nullable=True)  # 🔥 ADD BACK
 
     posts = relationship(
-        "LeadPost",
-        backref="lead",
-        cascade="all, delete-orphan"
+    "LeadPost",
+    back_populates="lead",
+    cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+    UniqueConstraint("user_id", "linkedin_url", name="unique_user_profile"),
     )

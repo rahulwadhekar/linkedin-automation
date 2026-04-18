@@ -1,27 +1,15 @@
 import random
 import time
 import logging
-from datetime import datetime, timedelta
-
-from playwright.sync_api import sync_playwright
 from app.core.human_behavior import human_behavior, update_behavior
 
 logger = logging.getLogger(__name__)
-
-
-# ---------------- MESSAGE TEMPLATES ---------------- #
 
 DM_TEMPLATES = [
     "Hi, thanks for connecting! 😊",
     "Hey! Glad we connected. Looking forward to staying in touch.",
     "Hi there! Nice to connect with you.",
     "Hello! Thanks for connecting, excited to be in your network.",
-    "Hey! Appreciate the connection 👍",
-    "Hi! Great to connect with you here.",
-    "Hello! Happy to connect and share ideas.",
-    "Hey! Looking forward to learning from you.",
-    "Hi, thanks for accepting the request!",
-    "Hello! Glad to be part of your network."
 ]
 
 
@@ -34,92 +22,52 @@ def get_random_dm(name=None):
     return msg
 
 
-# ---------------- DM SENDER ---------------- #
-
-def send_dm(profile_url, name=None, profile_path="./profiles/linkedin_profile_user_1"):
+# 🔥 UPDATED → NOW TAKES PAGE (NO BROWSER INSIDE)
+def send_dm(page, profile_url, name=None):
     try:
         message = get_random_dm(name)
 
-        with sync_playwright() as p:
+        logger.info(f"🌐 Opening profile: {profile_url}")
+        page.goto(profile_url, timeout=60000)
 
-            browser = p.chromium.launch_persistent_context(
-                user_data_dir=profile_path,
-                headless=False
-            )
+        human_behavior("click")
 
-            page = browser.new_page()
+        # 🔥 SESSION CHECK
+        if "login" in page.url or "checkpoint" in page.url:
+            logger.error("❌ Session expired")
+            return {"error": "session_expired"}
 
-            logger.info(f"🌐 Opening profile: {profile_url}")
-            page.goto(profile_url, timeout=60000)
+        # 🔥 CHECK CONNECTION
+        message_btn = page.locator("button:has-text('Message')").first
 
-            update_behavior("click", True)
-            human_behavior("click")
+        if message_btn.count() == 0 or not message_btn.is_visible():
+            logger.info("⏭️ Not connected → skipping DM")
+            return False
 
-            # ---------------- CHECK LOGIN ---------------- #
-            if "login" in page.url:
-                logger.error("❌ Session expired")
-                update_behavior("message", False)
-                browser.close()
-                return False
+        message_btn.click()
+        human_behavior("click")
 
-            # ---------------- CHECK ACCEPTED ---------------- #
-            try:
-                message_btn = page.locator("button:has-text('Message')").first
+        textarea = page.locator("div[contenteditable='true']").last
 
-                if message_btn.count() == 0 or not message_btn.is_visible():
-                    logger.info("⏭️ Not connected → skipping DM")
-                    browser.close()
-                    return False
+        textarea.click()
+        human_behavior("click")
 
-            except:
-                logger.info("⏭️ Cannot verify connection → skipping")
-                browser.close()
-                return False
+        logger.info(f"💬 Sending: {message}")
 
-            # ---------------- OPEN CHAT ---------------- #
-            message_btn.click()
-            human_behavior("click")
+        for char in message:
+            textarea.type(char)
+            time.sleep(random.uniform(0.02, 0.06))
 
-            # ---------------- TYPE MESSAGE ---------------- #
-            try:
-                textarea = page.locator("div[contenteditable='true']").last
+        send_btn = page.locator("button:has-text('Send')")
 
-                textarea.click()
-                human_behavior("click")
-
-                logger.info(f"💬 Sending message: {message}")
-
-                # 🔥 Fast realistic typing
-                for char in message:
-                    textarea.type(char)
-                    time.sleep(random.uniform(0.02, 0.06))
-
-                # ---------------- SEND ---------------- #
-                send_btn = page.locator("button:has-text('Send')")
-
-                if send_btn.count() > 0:
-                    send_btn.last.click()
-
-                    update_behavior("message", True)
-                    human_behavior("message")
-
-                    logger.info("📩 DM sent successfully")
-                else:
-                    logger.warning("⚠️ Send button not found")
-                    update_behavior("message", False)
-                    browser.close()
-                    return False
-
-            except Exception as e:
-                logger.error(f"❌ Message send failed: {e}")
-                update_behavior("message", False)
-                browser.close()
-                return False
-
-            browser.close()
+        if send_btn.count() > 0:
+            send_btn.last.click()
+            human_behavior("message")
+            logger.info("📩 DM sent")
             return True
+
+        return False
 
     except Exception as e:
         logger.error(f"🔥 DM failed: {e}")
-        update_behavior("message", False)
         return False

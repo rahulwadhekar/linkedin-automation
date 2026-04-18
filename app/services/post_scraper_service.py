@@ -7,13 +7,15 @@ from app.core.human_behavior import human_behavior, update_behavior
 
 logger = logging.getLogger(__name__)
 
+MAX_POSTS_PER_PROFILE = 2
+
 
 # ---------------- SAFE NAVIGATION ---------------- #
 
 def safe_goto(page: Page, url, retries=3):
     for attempt in range(retries):
         try:
-            logger.info("🌐 [NAV] Opening URL: %s | Attempt: %d", url, attempt + 1)
+            logger.info(f"🌐 Opening: {url} | Attempt {attempt+1}")
 
             page.goto(
                 url,
@@ -21,23 +23,21 @@ def safe_goto(page: Page, url, retries=3):
                 timeout=45000
             )
 
-            logger.info("✅ [NAV] Loaded URL: %s", page.url)
-
             update_behavior("scrape", True)
             return True
 
         except Exception as e:
-            logger.warning("⚠️ [NAV] Attempt %d failed: %s", attempt + 1, e)
-
+            logger.warning(f"⚠️ Attempt {attempt+1} failed: {e}")
             update_behavior("scrape", False)
+
             human_behavior("scroll")
             time.sleep(random.randint(2, 4))
 
-    logger.error("❌ [NAV] All retries failed for URL: %s", url)
+    logger.error(f"❌ All retries failed for: {url}")
     return False
 
 
-# ---------------- LOAD ACTIVITY PAGE (WITH FALLBACK) ---------------- #
+# ---------------- LOAD ACTIVITY PAGE ---------------- #
 
 def load_activity_page(page: Page, profile_url):
     urls = [
@@ -46,142 +46,114 @@ def load_activity_page(page: Page, profile_url):
     ]
 
     for url in urls:
-        logger.info("🔁 [TRY] Attempting activity URL: %s", url)
-
         if safe_goto(page, url):
 
-            # check login
-            if "login" in page.url:
-                logger.warning("❌ [AUTH] Session expired")
-                return False
+            # 🔥 SESSION CHECK
+            if "login" in page.url or "checkpoint" in page.url:
+                return {"error": "session_expired"}
 
             try:
                 page.wait_for_selector("div[data-urn*='activity']", timeout=8000)
-                logger.info("✅ [LOAD] Posts found on: %s", url)
                 return True
             except:
-                logger.warning("⚠️ [LOAD] No posts on: %s", url)
                 continue
 
-    logger.error("❌ [LOAD] Failed to load any activity page")
     return False
 
 
-# ---------------- EXTRACT MOST RECENT POST ---------------- #
+# ---------------- EXTRACT POSTS ---------------- #
 
 def extract_recent_posts(page: Page, profile_url, max_posts=1):
+
     posts = []
 
     try:
-        logger.info("🚀 [SCRAPER] Start extracting posts for: %s", profile_url)
+        result = load_activity_page(page, profile_url)
 
-        # 🔥 LOAD PAGE WITH FALLBACK
-        if not load_activity_page(page, profile_url):
-            update_behavior("scrape", False)
+        # 🔥 SESSION EXPIRED HANDLING
+        if isinstance(result, dict):
+            return result
+
+        if not result:
             return []
 
-        # 🔥 HUMAN THINK TIME
         human_behavior("scrape")
 
         # 🔥 SCROLL
-        scroll_times = random.randint(4, 6)
-        logger.info("🔄 [SCROLL] Planned scrolls: %d", scroll_times)
-
-        for i in range(scroll_times):
-            scroll_value = random.randint(1500, 3500)
-
-            logger.info("🔄 [SCROLL] Step %d → %d px", i + 1, scroll_value)
-
-            page.mouse.wheel(0, scroll_value)
+        for _ in range(random.randint(3, 5)):
+            page.mouse.wheel(0, random.randint(1500, 3000))
             human_behavior("scroll")
 
-        # 🔥 WAIT FOR POSTS
+        # 🔥 SMALL DELAY (ANTI-DETECTION)
+        time.sleep(random.randint(2, 5))
+
         try:
-            page.wait_for_selector("div[data-urn*='activity']", timeout=15000)
-        except Exception as e:
-            logger.warning("⚠️ [WAIT] No posts detected: %s", e)
-            update_behavior("scrape", False)
+            page.wait_for_selector("div[data-urn*='activity']", timeout=10000)
+        except:
             return []
 
         elements = page.locator("div[data-urn*='activity']")
+
         count = elements.count()
 
-        logger.info("🔗 [DATA] Post containers found: %d", count)
-
         if count == 0:
-            update_behavior("scrape", False)
             return []
 
-        # 🔥 MOST RECENT POST ONLY
-        post = elements.nth(0)
+        # 🔥 MULTIPLE POSTS EXTRACTION
+        for i in range(min(max_posts, count)):
 
-        if not post.is_visible():
-            logger.warning("⚠️ [VISIBILITY] First post not visible")
-            update_behavior("scrape", False)
-            return []
+            try:
+                post = elements.nth(i)
 
-        # 🔥 PRIMARY METHOD → URN
-        urn = post.get_attribute("data-urn")
-        logger.info("🔍 [DEBUG] URN: %s", urn)
+                urn = post.get_attribute("data-urn")
 
-        if urn and "activity:" in urn:
-            activity_id = urn.split(":")[-1]
+                if urn and "activity:" in urn:
+                    activity_id = urn.split(":")[-1]
 
-            post_url = f"https://www.linkedin.com/feed/update/urn:li:activity:{activity_id}"
+                    post_url = f"https://www.linkedin.com/feed/update/urn:li:activity:{activity_id}"
+                    posts.append(post_url)
 
-            logger.info("✅ [SUCCESS] Post URL: %s", post_url)
-
-            posts.append(post_url)
-            update_behavior("scrape", True)
-
-        else:
-            # 🔥 FALLBACK METHOD
-            logger.warning("⚠️ [FALLBACK] Using anchor extraction")
-
-            link = post.locator("a[href*='/feed/update/']").first
-
-            if link.count() > 0:
-                url = link.get_attribute("href")
-
-                if url:
-                    clean = url.split("?")[0].strip().rstrip("/")
-
-                    logger.info("✅ [SUCCESS] Fallback URL: %s", clean)
-
-                    posts.append(clean)
-                    update_behavior("scrape", True)
                 else:
-                    logger.error("❌ [FAIL] Empty href")
-                    update_behavior("scrape", False)
+                    # 🔥 FALLBACK
+                    link = post.locator("a[href*='/feed/update/']").first
 
-            else:
-                logger.error("❌ [FAIL] No anchor found")
-                update_behavior("scrape", False)
+                    if link.count() > 0:
+                        url = link.get_attribute("href")
+
+                        if url:
+                            clean_url = url.split("?")[0].strip().rstrip("/")
+                            posts.append(clean_url)
+
+            except Exception as e:
+                logger.warning(f"⚠️ Error extracting post {i}: {e}")
+                continue
+
+        update_behavior("scrape", True)
 
     except Exception as e:
-        logger.error("🔥 [SCRAPER ERROR] %s", e)
+        logger.error(f"🔥 Scraper error: {e}")
         update_behavior("scrape", False)
 
-    logger.info("🎯 [FINAL] Extracted posts count: %d", len(posts))
     return posts
 
 
-# ---------------- SCRAPE ENTRY ---------------- #
+# ---------------- MAIN ENTRY ---------------- #
 
 def scrape_posts_for_lead(page: Page, lead):
+
     try:
-        logger.info("🚀 [START] Lead: %s", lead.linkedin_url)
+        result = extract_recent_posts(
+            page,
+            lead.linkedin_url,
+            max_posts=MAX_POSTS_PER_PROFILE
+        )
 
-        posts = extract_recent_posts(page, lead.linkedin_url, max_posts=1)
+        # 🔥 SESSION EXPIRED PASS THROUGH
+        if isinstance(result, dict):
+            return result
 
-        if posts:
-            logger.info("🎉 [DONE] Post extracted: %s", posts[0])
-        else:
-            logger.warning("⚠️ [DONE] No post extracted")
-
-        return posts
+        return result or []
 
     except Exception as e:
-        logger.error("🔥 [SCRAPE ERROR] %s", e)
-        update_behavior("scrape", False)
+        logger.error(f"🔥 Error: {e}")
         return []

@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeadPilot — Dev Console</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    /* ═══════════════════════════════════════════════════════
+       THEME VARIABLES & BASE
+       ═══════════════════════════════════════════════════════ */
+    :root {
+      --font-mono: 'JetBrains Mono', monospace;
+      --font-display: 'Syne', sans-serif;
+      
+      --bg-body: #050505;
+      --bg-surface: #09090b;
+      --bg-input: #030303;
+      --bg-sidebar: #050505;
+      
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.15);
+      
+      --text-main: #cbd5e1;
+      --text-muted: #64748b;
+      --text-bright: #ffffff;
+      
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-glow: rgba(16, 185, 129, 0.2);
+      --accent-dim: rgba(16, 185, 129, 0.1);
+      
+      --warn: #f59e0b;
+      --error: #f43f5e;
+      --info: #3b82f6;
+
+      --sidebar-width: 260px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-mono);
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      background-image: radial-gradient(ellipse 80% 80% at 50% -20%, rgba(16, 185, 129, 0.03), transparent);
+    }
+
+    /* SCROLLBARS */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    /* ═══════════════════════════════════════════════════════
+       SIDEBAR
+       ═══════════════════════════════════════════════════════ */
+    #sidebar {
+      width: var(--sidebar-width);
+      background-color: var(--bg-sidebar);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      z-index: 50;
+      box-shadow: 4px 0 24px rgba(0,0,0,0.5);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 32px 24px 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .logo-dot {
+      width: 10px;
+      height: 10px;
+      background-color: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 15px var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    .logo-text {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--text-bright);
+      letter-spacing: 0.02em;
+    }
+
+    .nav-links {
+      list-style: none;
+      flex: 1;
+      padding: 16px 0;
+      overflow-y: auto;
+    }
+
+    .nav-links li {
+      padding: 14px 24px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border-left: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .nav-links li:hover {
+      background-color: rgba(255,255,255,0.03);
+      color: var(--text-main);
+    }
+
+    .nav-links li.active {
+      color: var(--accent);
+      background: linear-gradient(90deg, var(--accent-dim) 0%, transparent 100%);
+      border-left-color: var(--accent);
+      box-shadow: inset 2px 0 10px -2px var(--accent-glow);
+    }
+
+    .nav-icon {
+      font-size: 10px;
+      opacity: 0.7;
+    }
+
+    .sidebar-status {
+      padding: 24px;
+      border-top: 1px solid var(--border-color);
+      background-color: rgba(255,255,255,0.01);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    /* ═══════════════════════════════════════════════════════
+       MAIN CONTENT & LAYOUT
+       ═══════════════════════════════════════════════════════ */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    #log-strip {
+      height: 48px;
+      background: rgba(5, 5, 5, 0.8);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      padding: 0 32px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .log-caret {
+      color: var(--accent);
+      font-size: 18px;
+      line-height: 1;
+      margin-top: -2px;
+    }
+
+    .page {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow-y: auto;
+      padding: 40px 48px;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .page.active {
+      display: flex;
+      animation: fadeIn 0.3s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .page-header {
+      margin-bottom: 40px;
+      flex-shrink: 0;
+    }
+
+    .page-header h1 {
+      font-family: var(--font-display);
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--text-bright);
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .page-header p {
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    /* ═══════════════════════════════════════════════════════
+       CARDS & GRIDS
+       ═══════════════════════════════════════════════════════ */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .col-span-1 { grid-column: span 1; }
+    .col-span-2 { grid-column: span 2; }
+    .col-span-3 { grid-column: span 3; }
+
+    @media (max-width: 1024px) {
+      .card-grid { grid-template-columns: 1fr; }
+      .col-span-1, .col-span-2, .col-span-3 { grid-column: span 1; }
+    }
+
+    .card {
+      background: rgba(9, 9, 11, 0.8);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .card-helper {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .card-helper code {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border-color);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--accent);
+      font-size: 11px;
+    }
+
+    /* ═══════════════════════════════════════════════════════
+       FORMS & INPUTS
+       ═══════════════════════════════════════════════════════ */
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: auto;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-color);
+      margin: 24px 0;
+    }
+
+    input, textarea {
+      flex: 1;
+      min-width: 140px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      outline: none;
+      transition: all 0.3s;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    textarea {
+      min-height: 80px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    input:focus, textarea:focus {
+      border-color: rgba(16, 185, 129, 0.5);
+      box-shadow: 0 0 0 2px var(--accent-dim), inset 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: #475569;
+    }
+
+    #token-display {
+      color: var(--accent);
+      font-size: 12px;
+      background: #020202;
+    }
+
+    /* BUTTONS */
+    button {
+      background: var(--bg-surface);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:hover {
+      background: rgba(255,255,255,0.05);
+      border-color: rgba(255,255,255,0.2);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.btn-primary {
+      background: var(--accent);
+      color: #000;
+      border-color: var(--accent);
+      font-weight: 700;
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    button.btn-primary:hover {
+      background: var(--accent-hover);
+      box-shadow: 0 0 25px rgba(16, 185, 129, 0.4);
+    }
+
+    button.btn-text {
+      background: transparent;
+      border: none;
+      padding: 4px 8px;
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    button.btn-text:hover {
+      background: var(--accent-dim);
+    }
+
+    /* ═══════════════════════════════════════════════════════
+       COMPONENTS (JS injected targets)
+       ═══════════════════════════════════════════════════════ */
+    
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+    .badge-ok { background: rgba(16,185,129,0.1); color: var(--accent); border-color: rgba(16,185,129,0.2); }
+    .badge-warn { background: rgba(245,158,11,0.1); color: var(--warn); border-color: rgba(245,158,11,0.2); }
+    .badge-err { background: rgba(244,63,94,0.1); color: var(--error); border-color: rgba(244,63,94,0.2); }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border: 1px solid transparent;
+    }
+    .pill-new { background: rgba(59,130,246,0.1); color: var(--info); border-color: rgba(59,130,246,0.2); }
+    .pill-sent { background: rgba(16,185,129,0.1); color: var(--accent); border-color: rgba(16,185,129,0.2); }
+    .pill-withdrawn { background: rgba(245,158,11,0.1); color: var(--warn); border-color: rgba(245,158,11,0.2); }
+    .pill-default { background: rgba(255,255,255,0.05); color: var(--text-muted); border-color: rgba(255,255,255,0.1); }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      padding: 16px 24px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 9999;
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      max-width: 350px;
+      pointer-events: none;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      border: 1px solid transparent;
+      font-family: var(--font-mono);
+    }
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .toast-ok { background: #020202; color: var(--accent); border-color: rgba(16,185,129,0.3); }
+    .toast-err { background: #020202; color: var(--error); border-color: rgba(244,63,94,0.3); }
+    .toast-warn { background: #020202; color: var(--warn); border-color: rgba(245,158,11,0.3); }
+
+    /* Tables */
+    .data-table-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background: rgba(0,0,0,0.3);
+      width: 100%;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 800px;
+    }
+    th {
+      text-align: left;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-color);
+      background: rgba(5,5,5,0.5);
+      white-space: nowrap;
+    }
+    td {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      color: var(--text-main);
+      font-size: 13px;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    
+    .url-cell {
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .url-cell a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: opacity 0.2s;
+    }
+    .url-cell a:hover {
+      text-decoration: underline;
+      opacity: 0.8;
+    }
+
+    /* Mono Block */
+    .mono-block {
+      background: var(--bg-input);
+      border: 1px dashed var(--border-color);
+      border-radius: 12px;
+      padding: 24px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+      width: 100%;
+    }
+    .mono-block.empty {
+      text-align: center;
+      padding: 48px 24px;
+      opacity: 0.5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 150px;
+    }
+
+    /* Utils */
+    .tag {
+      font-size: 9px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.1);
+      color: var(--text-muted);
+      margin-left: 8px;
+      font-family: var(--font-mono);
+      letter-spacing: normal;
+      text-transform: lowercase;
+    }
+
+    .flex-row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ SIDEBAR ═══ -->
+  <nav id="sidebar">
+    <div class="logo">
+      <span class="logo-dot"></span>
+      <span class="logo-text">LeadPilot</span>
+    </div>
+    <ul class="nav-links">
+      <li data-page="login" class="active">
+        <span class="nav-icon">⬡</span> Auth
+      </li>
+      <li data-page="account">
+        <span class="nav-icon">⬡</span> Account
+      </li>
+      <li data-page="scrape">
+        <span class="nav-icon">⬡</span> Scrape
+      </li>
+      <li data-page="leads">
+        <span class="nav-icon">⬡</span> Leads
+      </li>
+    </ul>
+    <div class="sidebar-status">
+      <div class="status-row">
+        <span>API</span>
+        <span id="api-status" class="badge badge-warn">—</span>
+      </div>
+      <div class="status-row">
+        <span>AUTH</span>
+        <span id="auth-badge" class="badge badge-warn">—</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ═══ MAIN ═══ -->
+  <main id="main">
+
+    <!-- ── LOG STRIP ── -->
+    <div id="log-strip">
+      <span class="log-caret">›</span>
+      <span id="log-text">Ready.</span>
+    </div>
+
+    <!-- ══════════════════════════════════════ PAGE: login ══════════════════════════════════════ -->
+    <section id="page-login" class="page active">
+      <div class="page-header">
+        <h1>Authentication</h1>
+        <p>Login to acquire your secure JWT bearer token.</p>
+      </div>
+
+      <div class="card-grid">
+        
+        <div class="card col-span-1">
+          <div class="card-label">Base URL</div>
+          <div class="form-group">
+            <input id="base-url" type="text" value="http://localhost:8000" placeholder="http://localhost:8000"/>
+            <button onclick="pingServer()">Ping Server</button>
+          </div>
+        </div>
+
+        <div class="card col-span-2">
+          <div class="card-label">Credentials</div>
+          <div class="form-row">
+            <input id="login-email" type="email" placeholder="email@example.com" value="test@example.com"/>
+            <input id="login-pass" type="text" placeholder="password" value="password123"/>
+            <button class="btn-primary" onclick="doLogin()">Login →</button>
+          </div>
+          
+          <div class="divider"></div>
+          
+          <div class="form-row">
+            <input id="reg-email" type="email" placeholder="new@example.com"/>
+            <input id="reg-pass" type="text" placeholder="new password"/>
+            <button onclick="doRegister()">Register</button>
+          </div>
+        </div>
+
+        <div class="card col-span-3">
+          <div class="card-label">
+            <div>JWT Token <span class="tag">auto-stored</span></div>
+          </div>
+          <textarea id="token-display" readonly placeholder="Token will appear here after login..."></textarea>
+        </div>
+        
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ PAGE: account ══════════════════════════════════════ -->
+    <section id="page-account" class="page">
+      <div class="page-header">
+        <h1>LinkedIn Account</h1>
+        <p>Create and link accounts via automated Playwright sessions.</p>
+      </div>
+
+      <div class="card-grid">
+        
+        <div class="card col-span-2">
+          <div class="card-label">Create Account & Start Session</div>
+          <p class="card-helper">This will create the LinkedIn account record and trigger Playwright browser login in one step. Complete the LinkedIn login in the server browser window.</p>
+          <div class="form-row" style="margin-top: auto;">
+            <input id="acc-email" type="email" placeholder="your-linkedin@email.com"/>
+            <input id="acc-daily-limit" type="number" placeholder="Daily limit" value="10" style="max-width: 120px;"/>
+            <button class="btn-primary" onclick="createAccountAndConnect()">Create + Connect →</button>
+          </div>
+        </div>
+
+        <div class="card col-span-1">
+          <div class="card-label">Manual Session</div>
+          <p class="card-helper">Already have a Playwright <code>storage_state</code>? Paste it here.</p>
+          <div class="form-group">
+            <input id="manual-acc-id" type="number" placeholder="account_id"/>
+            <textarea id="manual-session-json" placeholder='{"cookies":[...],"origins":[]}' style="min-height: 60px;"></textarea>
+            <button onclick="uploadSession()">Upload Session</button>
+          </div>
+        </div>
+
+        <div class="card col-span-3">
+          <div class="card-label">
+            <span>Current Accounts</span>
+            <button class="btn-text" onclick="loadAccounts()">↻ Refresh</button>
+          </div>
+          <div id="accounts-list">
+            <div id="accounts-table">
+              <div class="mono-block empty">Press refresh to load accounts</div>
+            </div>
+          </div>
+        </div>
+        
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ PAGE: scrape ══════════════════════════════════════ -->
+    <section id="page-scrape" class="page">
+      <div class="page-header">
+        <h1>Scrape Leads</h1>
+        <p>Queue LinkedIn search URLs for automated background scraping.</p>
+      </div>
+
+      <div class="card-grid">
+        
+        <div class="card col-span-3">
+          <div class="card-label">LinkedIn Search URL</div>
+          <div class="form-group">
+            <input id="filter-url" type="url" placeholder="https://www.linkedin.com/search/results/people/?keywords=..." style="padding: 14px 16px;"/>
+            <div class="form-row">
+              <button class="btn-primary" onclick="enqueueScrape()">Queue Scrape Job →</button>
+              <button onclick="enqueueProcess()">Queue Process Leads</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card col-span-2">
+          <div class="card-label">Queue Status</div>
+          <div id="queue-info" class="mono-block" style="color: var(--accent); opacity: 0.8;">Queue depth: —</div>
+          <button style="margin-top: 16px; align-self: flex-start;" onclick="checkQueue()">↻ Check Queue</button>
+        </div>
+
+        <div class="card col-span-1" style="border-color: rgba(16, 185, 129, 0.2); background: linear-gradient(180deg, var(--bg-surface), rgba(16, 185, 129, 0.05));">
+          <div class="card-label" style="color: var(--accent); border-color: rgba(16, 185, 129, 0.2);">Quick Actions</div>
+          <div class="form-group" style="justify-content: center;">
+            <button style="color: var(--accent); border-color: rgba(16, 185, 129, 0.2);" onclick="enqueueEngage()">▶ Engage Posts</button>
+            <button style="color: var(--accent); border-color: rgba(16, 185, 129, 0.2);" onclick="enqueueDM()">▶ Send DMs</button>
+          </div>
+        </div>
+        
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ PAGE: leads ══════════════════════════════════════ -->
+    <section id="page-leads" class="page">
+      <div class="page-header" style="margin-bottom: 24px;">
+        <h1>Leads Database</h1>
+        <p>View and filter your scraped targets.</p>
+      </div>
+
+      <div class="card" style="flex: 1; padding: 0; background: transparent; border: none; box-shadow: none;">
+        
+        <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 16px; padding: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
+          <button class="btn-primary" onclick="loadLeads()">↻ Fetch Leads</button>
+          <input id="lead-filter" type="text" placeholder="Filter by name, status, or URL..." oninput="filterLeads()" style="max-width: 400px;"/>
+        </div>
+        
+        <div id="leads-table-wrap" style="flex: 1; display: flex; flex-direction: column;">
+           <div class="mono-block empty" style="height: 100%;">Click "Fetch Leads" to load data</div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ═══════════════════════════════════════════════════════
+    //  LeadPilot Dev Console — index.js (UNTOUCHED LOGIC)
+    // ═══════════════════════════════════════════════════════
+
+    // ── STATE ──
+    let TOKEN = localStorage.getItem("lp_token") || "";
+    let leadsCache = [];
+
+    // ── INIT ──
+    document.addEventListener("DOMContentLoaded", () => {
+      // Inject toast element
+      const toast = document.createElement("div");
+      toast.id = "toast";
+      document.body.appendChild(toast);
+
+      // Restore token display
+      if (TOKEN) {
+        document.getElementById("token-display").value = TOKEN;
+        setBadge("auth-badge", "ok", "OK");
+      }
+
+      // Sidebar nav
+      document.querySelectorAll(".nav-links li").forEach((li) => {
+        li.addEventListener("click", () => {
+          document.querySelectorAll(".nav-links li").forEach((x) => x.classList.remove("active"));
+          document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
+          li.classList.add("active");
+          const pageId = "page-" + li.dataset.page;
+          document.getElementById(pageId)?.classList.add("active");
+        });
+      });
+
+      pingServer();
+    });
+
+    // ═══════════════════════════════════════════════════════
+    //  UTILITIES
+    // ═══════════════════════════════════════════════════════
+
+    function baseURL() {
+      return (document.getElementById("base-url")?.value || "http://localhost:8000").replace(/\/$/, "");
+    }
+
+    function log(msg) {
+      document.getElementById("log-text").textContent = msg;
+    }
+
+    function showToast(msg, type = "ok") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `show toast-${type}`;
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.className = ""; }, 3200);
+    }
+
+    function setBadge(id, type, label) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = `badge badge-${type}`;
+      el.textContent = label;
+    }
+
+    function authHeaders() {
+      return {
+        "Content-Type": "application/json",
+        ...(TOKEN ? { "Authorization": `Bearer ${TOKEN}` } : {})
+      };
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const url = baseURL() + path;
+      log(`→ ${opts.method || "GET"} ${path}`);
+      try {
+        const res = await fetch(url, {
+          headers: authHeaders(),
+          ...opts,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data?.detail || JSON.stringify(data) || res.statusText;
+          throw new Error(msg);
+        }
+        return data;
+      } catch (err) {
+        log(`✗ ${err.message}`);
+        showToast(err.message, "err");
+        throw err;
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  PAGE: AUTH
+    // ═══════════════════════════════════════════════════════
+
+    async function pingServer() {
+      const url = baseURL() + "/api/auth/me";
+      log("Pinging server...");
+      try {
+        const res = await fetch(url, { headers: authHeaders() });
+        if (res.status === 401 || res.ok) {
+          setBadge("api-status", "ok", "UP");
+          log("Server is up.");
+          showToast("Server reachable", "ok");
+        } else {
+          throw new Error(`HTTP ${res.status}`);
+        }
+      } catch {
+        setBadge("api-status", "err", "DOWN");
+        log("Server unreachable. Check BASE URL.");
+        showToast("Cannot reach server", "err");
+      }
+    }
+
+    async function doLogin() {
+      const email = document.getElementById("login-email").value.trim();
+      const pass = document.getElementById("login-pass").value.trim();
+      if (!email || !pass) return showToast("Fill email and password", "warn");
+
+      try {
+        // FastAPI default token endpoint uses form data
+        const res = await fetch(baseURL() + "/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ username: email, password: pass }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.detail || "Login failed");
+
+        TOKEN = data.access_token;
+        localStorage.setItem("lp_token", TOKEN);
+        document.getElementById("token-display").value = TOKEN;
+        setBadge("auth-badge", "ok", "OK");
+        log("Logged in ✓");
+        showToast("Logged in!", "ok");
+      } catch (err) {
+        // Also try JSON body login
+        try {
+          const data = await apiFetch("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email, password: pass }),
+          });
+          TOKEN = data.access_token;
+          localStorage.setItem("lp_token", TOKEN);
+          document.getElementById("token-display").value = TOKEN;
+          setBadge("auth-badge", "ok", "OK");
+          log("Logged in ✓");
+          showToast("Logged in!", "ok");
+        } catch {
+          setBadge("auth-badge", "err", "FAIL");
+        }
+      }
+    }
+
+    async function doRegister() {
+      const email = document.getElementById("reg-email").value.trim();
+      const pass = document.getElementById("reg-pass").value.trim();
+      if (!email || !pass) return showToast("Fill registration fields", "warn");
+      try {
+        await apiFetch("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({ email, password: pass }),
+        });
+        showToast("Registered! Now login.", "ok");
+        log("Registration success");
+        document.getElementById("login-email").value = email;
+        document.getElementById("login-pass").value = pass;
+      } catch {}
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  PAGE: ACCOUNT
+    // ═══════════════════════════════════════════════════════
+
+    /**
+     * Create LinkedIn account record + immediately trigger
+     * Playwright-based browser login on the server side.
+     *
+     * Backend flow expected:
+     * POST /api/linkedin/accounts   → creates account, returns { id }
+     * POST /api/linkedin/connect-account  → triggers playwright with account_id
+     *
+     * NOTE: The server opens a real browser window on the server machine.
+     * The user must complete LinkedIn login there, then come back and
+     * press "Refresh" on the accounts table to see status update.
+     */
+    async function createAccountAndConnect() {
+      if (!TOKEN) return showToast("Login first", "warn");
+
+      const email = document.getElementById("acc-email").value.trim();
+      const dailyLimit = parseInt(document.getElementById("acc-daily-limit").value) || 10;
+
+      if (!email) return showToast("Enter LinkedIn email", "warn");
+
+      log("Creating account...");
+
+      try {
+        // Step 1: Create account
+        const account = await apiFetch("/api/linkedin/accounts", {
+          method: "POST",
+          body: JSON.stringify({ email, daily_limit: dailyLimit }),
+        });
+
+        const accountId = account.id;
+        log(`Account created: id=${accountId}. Triggering login...`);
+        showToast(`Account #${accountId} created. Opening browser...`, "ok");
+
+        // Step 2: Trigger playwright login (session saved automatically on server)
+        await apiFetch("/api/linkedin/connect-account", {
+          method: "POST",
+          body: JSON.stringify({ account_id: accountId }),
+        });
+
+        showToast("Browser opened on server — complete login there!", "warn");
+        log("⏳ Awaiting manual login in server browser...");
+
+        await loadAccounts();
+      } catch {}
+    }
+
+    async function uploadSession() {
+      if (!TOKEN) return showToast("Login first", "warn");
+
+      const accountId = document.getElementById("manual-acc-id").value;
+      const rawJson = document.getElementById("manual-session-json").value.trim();
+
+      if (!accountId) return showToast("Enter account_id", "warn");
+      if (!rawJson) return showToast("Paste session JSON", "warn");
+
+      let sessionJson;
+      try {
+        sessionJson = JSON.parse(rawJson);
+      } catch {
+        return showToast("Invalid JSON", "err");
+      }
+
+      try {
+        await apiFetch("/api/linkedin/upload-session", {
+          method: "POST",
+          body: JSON.stringify({ account_id: parseInt(accountId), session_json: sessionJson }),
+        });
+        showToast("Session uploaded!", "ok");
+        log("Session uploaded for account " + accountId);
+        document.getElementById("manual-session-json").value = "";
+      } catch {}
+    }
+
+    async function loadAccounts() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      log("Loading accounts...");
+      try {
+        const accounts = await apiFetch("/api/linkedin/accounts");
+        renderAccountsTable(accounts);
+      } catch {}
+    }
+
+    function renderAccountsTable(accounts) {
+      const wrap = document.getElementById("accounts-table");
+
+      if (!Array.isArray(accounts) || accounts.length === 0) {
+        wrap.innerHTML = `<div class="mono-block empty">No accounts found.</div>`;
+        return;
+      }
+
+      const rows = accounts.map((a) => {
+        const status = a.status === "active"
+          ? `<span class="pill pill-sent">active</span>`
+          : `<span class="pill pill-default">${a.status}</span>`;
+        const used = `${a.daily_used ?? 0} / ${a.daily_limit ?? "?"}`;
+        const last = a.last_used_at ? new Date(a.last_used_at).toLocaleString() : "—";
+        return `<tr>
+          <td>${a.id}</td>
+          <td>${a.email || "—"}</td>
+          <td>${status}</td>
+          <td>${used}</td>
+          <td>${last}</td>
+        </tr>`;
+      }).join("");
+
+      wrap.innerHTML = `
+        <div class="data-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>Email</th><th>Status</th><th>Used Today</th><th>Last Used</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  PAGE: SCRAPE
+    // ═══════════════════════════════════════════════════════
+
+    async function enqueueScrape() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      const filterUrl = document.getElementById("filter-url").value.trim();
+      if (!filterUrl) return showToast("Enter LinkedIn search URL", "warn");
+
+      try {
+        await apiFetch("/api/leads/linkedin-fetch", {
+          method: "POST",
+          body: JSON.stringify({ filter_url: filterUrl }),
+        });
+        showToast("Scrape job queued ✓", "ok");
+        log("Scrape job added to Redis queue");
+      } catch {}
+    }
+
+    async function enqueueProcess() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      try {
+        await apiFetch("/api/leads/process-my-leads", { method: "POST" });
+        showToast("Process leads job queued ✓", "ok");
+        log("Process leads job queued");
+      } catch {}
+    }
+
+    async function enqueueEngage() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      try {
+        await apiFetch("/api/engagement/engage-posts", { method: "POST" });
+        showToast("Engage posts job queued ✓", "ok");
+        log("Engage posts job queued");
+      } catch {}
+    }
+
+    async function enqueueDM() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      try {
+        await apiFetch("/api/engagement/send-dm", { method: "POST" });
+        showToast("Send DM job queued ✓", "ok");
+        log("DM job queued");
+      } catch {}
+    }
+
+    async function checkQueue() {
+      // Redis queue depth isn't exposed via your API yet — show placeholder
+      const el = document.getElementById("queue-info");
+      el.textContent = "Queue depth check not yet implemented in API.\nAdd GET /api/queue/status to expose Redis LLEN.";
+      log("Queue status: no endpoint available yet");
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  PAGE: LEADS
+    // ═══════════════════════════════════════════════════════
+
+    async function loadLeads() {
+      if (!TOKEN) return showToast("Login first", "warn");
+      log("Fetching leads...");
+      try {
+        const data = await apiFetch("/api/leads/");
+        leadsCache = Array.isArray(data) ? data : (data.leads || []);
+        renderLeads(leadsCache);
+        log(`Loaded ${leadsCache.length} leads`);
+      } catch {}
+    }
+
+    function filterLeads() {
+      const q = document.getElementById("lead-filter").value.toLowerCase();
+      const filtered = leadsCache.filter((l) =>
+        (l.status || "").toLowerCase().includes(q) ||
+        (l.linkedin_url || "").toLowerCase().includes(q) ||
+        (l.name || "").toLowerCase().includes(q)
+      );
+      renderLeads(filtered);
+    }
+
+    function pillForStatus(s) {
+      const map = {
+        new: "pill-new",
+        connection_sent: "pill-sent",
+        sent: "pill-sent",
+        withdrawn: "pill-withdrawn",
+      };
+      return `<span class="pill ${map[s] || "pill-default"}">${s}</span>`;
+    }
+
+    function renderLeads(leads) {
+      const wrap = document.getElementById("leads-table-wrap");
+
+      if (!leads.length) {
+        wrap.innerHTML = `<div class="mono-block empty">No leads found.</div>`;
+        return;
+      }
+
+      const rows = leads.map((l) => `
+        <tr>
+          <td>${l.id}</td>
+          <td class="url-cell" title="${l.linkedin_url}">
+            <a href="${l.linkedin_url}" target="_blank">${l.linkedin_url}</a>
+          </td>
+          <td style="font-weight: 600; color: #fff;">${l.name || "—"}</td>
+          <td>${l.title || "—"}</td>
+          <td>${l.company || "—"}</td>
+          <td>${pillForStatus(l.connection_status || l.status || "—")}</td>
+          <td style="color: #64748b; font-size: 11px;">${l.created_at ? new Date(l.created_at).toLocaleDateString() : "—"}</td>
+        </tr>`).join("");
+
+      wrap.innerHTML = `
+        <div class="data-table-wrap" style="height: 100%;">
+          <table>
+            <thead style="position: sticky; top: 0; z-index: 10; box-shadow: 0 1px 0 rgba(255,255,255,0.05);">
+              <tr>
+                <th>ID</th><th>LinkedIn URL</th><th>Name</th><th>Title</th><th>Company</th><th>Status</th><th>Added</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <div style="margin-top: 16px; padding: 0 8px; color: #64748b; font-size: 11px; display: flex; justify-content: space-between; align-items: center;">
+          <span>Displaying ${leads.length} records</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--accent);"></span> Live from Database</span>
+        </div>`;
+    }
+  </script>
+</body>
+</html>

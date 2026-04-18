@@ -2,15 +2,17 @@ from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeo
 import time
 import random
 import logging
-from app.core.human_behavior import human_behavior,update_behavior
+from app.core.human_behavior import human_behavior, update_behavior
 
-# ---------------- LOGGING CONFIG ---------------- #
+# ---------------- CONFIG ---------------- #
+
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s"
 )
 
+# ---------------- HELPERS ---------------- #
 
 def safe_goto(page, url, retries=3):
     for attempt in range(retries):
@@ -18,7 +20,7 @@ def safe_goto(page, url, retries=3):
             logging.info(f"🌐 Navigating to: {url} (Attempt {attempt+1})")
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
             update_behavior("click", True)
-            human_behavior("click") 
+            human_behavior("click")
             return True
         except Exception as e:
             logging.warning(f"⚠️ Navigation failed: {e}")
@@ -28,22 +30,19 @@ def safe_goto(page, url, retries=3):
 
 
 def force_scroll(page):
-    """Force LinkedIn lazy loading"""
     logging.info("🔄 Forcing scroll to load results...")
     for _ in range(random.randint(5, 10)):
         page.mouse.wheel(0, 2000)
-        human_behavior("scroll")   # ✅ instead of time.sleep(1)
+        human_behavior("scroll")
 
 
 def wait_for_results(page):
-    """Robust wait with fallback"""
     try:
         page.wait_for_selector("div.entity-result", timeout=30000)
         logging.info("✅ Results loaded (primary)")
         return True
     except:
         logging.warning("⚠️ Primary selector failed, trying fallback")
-        
 
         try:
             page.wait_for_selector("a[href*='/in/']", timeout=30000)
@@ -52,13 +51,11 @@ def wait_for_results(page):
         except:
             logging.error("❌ No results found")
             page.screenshot(path="debug.png")
-            logging.error("📸 Screenshot saved: debug.png")
             update_behavior("scrape", False)
             return False
 
 
 def extract_profiles(page):
-    """Extract profile links safely"""
     try:
         links = page.eval_on_selector_all(
             "div.entity-result a.app-aware-link",
@@ -82,118 +79,109 @@ def extract_profiles(page):
         return []
 
 
-def fetch_linkedin_profiles(filter_url, profile_path):
+# ---------------- MAIN FUNCTION ---------------- #
 
+def fetch_linkedin_profiles(filter_url, session_json, account, session, max_limit=50):
     profiles = set()
+    MAX_PROFILES = min(50, max_limit)
 
     try:
         with sync_playwright() as p:
 
             logging.info("🚀 Launching browser...")
 
-            browser = p.chromium.launch_persistent_context(
-                user_data_dir=profile_path,
-                headless=False,
+            browser = p.chromium.launch(
+                headless=True,
+                proxy={"server": account.proxy} if account.proxy else None,
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--start-maximized"
-                ],
+                ]
+            )
+
+            context = browser.new_context(
+                storage_state=session_json,
+                user_agent=session.user_agent if hasattr(session, "user_agent") else None,
                 viewport={"width": 1920, "height": 1080}
             )
 
-            page = browser.new_page()
+            page = context.new_page()
             page.set_default_navigation_timeout(60000)
 
-            # ---------------- LOGIN ---------------- #
-
-            logging.info("🌐 Opening LinkedIn feed...")
+            # 🔥 Check login
             if not safe_goto(page, "https://www.linkedin.com/feed/"):
                 return []
 
             if "login" in page.url or "checkpoint" in page.url:
-                logging.warning("❌ Login required")
-                input("👉 Login manually then press ENTER...")
-                human_behavior("scroll")  # wait after login
-                update_behavior("click", True)  # Assume login success for now
+                logging.error("❌ Session expired")
+                return {"error": "session_expired"}
 
-                try:
-                    page.wait_for_url("https://www.linkedin.com/*", timeout=60000)
-                    human_behavior("click")
-                except PlaywrightTimeoutError:
-                    logging.error("❌ Login timeout")
-                    update_behavior("click", False)
-                    return []
-
-            logging.info("✅ Logged in successfully")
+            logging.info("✅ Logged in via session")
             human_behavior("scroll")
 
-            # ---------------- SEARCH PAGE ---------------- #
-
+            # 🔥 Open search page
             if not safe_goto(page, filter_url):
                 logging.error("❌ Failed to open search page")
                 return []
-            human_behavior("scroll")   # ✅ ADD HERE
+
+            human_behavior("scroll")
 
             # ---------------- SCRAPING ---------------- #
+
             max_pages = random.randint(3, 6)
 
+            for page_num in range(1, max_pages + 1):
 
-            for page_num in range(1, max_pages+1):
+                # 🔥 HARD LIMIT CHECK
+                if len(profiles) >= MAX_PROFILES:
+                    logging.info("🛑 Safe profile limit reached")
+                    break
 
                 logging.info(f"\n📄 ===== PAGE {page_num} =====")
 
                 try:
-                    # Scroll for lazy load
                     force_scroll(page)
 
-                    # Wait results
                     if not wait_for_results(page):
-                        human_behavior("scroll")
                         break
-                    
-                    human_behavior("scroll")
-
 
                 except PlaywrightTimeoutError:
                     logging.error("❌ Timeout while loading results")
                     break
 
-                # Extract
-                human_behavior("scroll")
                 links = extract_profiles(page)
-                human_behavior("scrape")
 
                 page_added = 0
 
                 for link in links:
                     try:
                         if link and "linkedin.com/in/" in link:
-                            clean = link.split("?")[0].strip()
 
-                            if clean.endswith("/"):
-                                clean = clean[:-1]
+                            clean = link.split("?")[0].strip().rstrip("/")
 
                             if clean not in profiles:
                                 profiles.add(clean)
                                 page_added += 1
+
+                        # 🔥 STOP IF LIMIT REACHED
+                        if len(profiles) >= MAX_PROFILES:
+                            break
+
                     except:
                         continue
 
                 logging.info(f"✨ Added this page: {page_added}")
                 logging.info(f"📊 Total profiles: {len(profiles)}")
 
+                # 🔥 STOP if no new data
+                if page_added == 0:
+                    logging.warning("⚠️ No new profiles found, stopping early")
+                    break
+
+                # 🔥 HUMAN DELAY
+                time.sleep(random.randint(5, 15))
+
                 # ---------------- PAGINATION ---------------- #
-                r = random.random()
-
-                if r < 0.03:
-                    logging.info("🛑 Long session break...")
-                    time.sleep(random.randint(243, 721))
-                    human_behavior("scroll")
-
-                elif r < 0.15:
-                    logging.info("☕ Taking short break...")
-                    time.sleep(random.randint(45, 150))
-                    human_behavior("scroll")
 
                 try:
                     next_btn = page.locator(
@@ -204,13 +192,13 @@ def fetch_linkedin_profiles(filter_url, profile_path):
                         logging.info("➡️ Moving to next page")
 
                         if random.random() < 0.7:
-                           human_behavior("scroll")
+                            human_behavior("scroll")
                         else:
-                           human_behavior("click")   # user thinking before clicking
+                            human_behavior("click")
 
                         next_btn.click()
                         update_behavior("click", True)
-                        human_behavior("click")   # ✅ BEST PLACE
+                        human_behavior("click")
 
                     else:
                         logging.info("❌ No more pages")
@@ -221,6 +209,7 @@ def fetch_linkedin_profiles(filter_url, profile_path):
                     update_behavior("click", False)
                     break
 
+            context.close()
             browser.close()
 
     except Exception as e:
@@ -230,4 +219,3 @@ def fetch_linkedin_profiles(filter_url, profile_path):
     logging.info(f"\n🎉 FINAL TOTAL PROFILES: {len(profiles)}")
 
     return list(profiles)
-
